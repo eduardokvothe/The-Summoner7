@@ -18,6 +18,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 
@@ -61,54 +62,50 @@ public class TheSummonerClient implements ClientModInitializer {
         });
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static <T extends Entity> void registerEntityRendererSafe(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
         try {
+            // 1. Tenta o método moderno de 3 parâmetros: EntityRenderers.register(Registry, EntityType, EntityRendererProvider)
             for (Method m : EntityRenderers.class.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 3
-                        && Registry.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                        && Registry.class.isAssignableFrom(m.getParameterTypes()[0])
+                        && EntityType.class.isAssignableFrom(m.getParameterTypes()[1])) {
                     m.setAccessible(true);
-                    Object registry = findRendererRegistry();
-                    if (registry != null) {
-                        m.invoke(null, registry, type, provider);
-                        return;
-                    }
-                }
-            }
-            for (Method m : EntityRenderers.class.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 2) {
-                    m.setAccessible(true);
-                    m.invoke(null, type, provider);
-                    return;
-                }
-            }
-        } catch (Exception e) {
-            TheSummonerMod.LOGGER.error("Erro ao registrar renderizador da entidade", e);
-        }
-    }
 
-    private static Object findRendererRegistry() {
-        String[] candidateClasses = {
-                "net.minecraft.client.registries.ClientRegistries",
-                "net.minecraft.client.renderer.entity.EntityRenderers",
-                "net.minecraft.core.registries.BuiltInRegistries"
-        };
-        for (String className : candidateClasses) {
-            try {
-                Class<?> cls = Class.forName(className);
-                for (Field f : cls.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) && Registry.class.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        Object val = f.get(null);
-                        if (val != null && (f.getName().toLowerCase().contains("renderer") || cls.getSimpleName().contains("Client"))) {
-                            return val;
+                    // Procura o Registry correto dentro de BuiltInRegistries e EntityRenderers
+                    for (Class<?> holder : new Class<?>[]{BuiltInRegistries.class, EntityRenderers.class}) {
+                        for (Field f : holder.getDeclaredFields()) {
+                            if (Modifier.isStatic(f.getModifiers()) && Registry.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                Registry<?> reg = (Registry<?>) f.get(null);
+                                if (reg != null) {
+                                    String regName = reg.key().location().getPath().toLowerCase();
+                                    if (regName.contains("renderer")) {
+                                        m.invoke(null, reg, type, provider);
+                                        TheSummonerMod.LOGGER.info("Renderizador registrado com sucesso para {} usando registry {}", type, regName);
+                                        return;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            } catch (Throwable ignored) {
             }
+
+            // 2. Fallback: assinatura legada de 2 parâmetros
+            for (Method m : EntityRenderers.class.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 2
+                        && EntityType.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                    m.setAccessible(true);
+                    m.invoke(null, type, provider);
+                    TheSummonerMod.LOGGER.info("Renderizador registrado (2 args) para {}", type);
+                    return;
+                }
+            }
+
+            TheSummonerMod.LOGGER.error("FALHA CRÍTICA: Nenhum registro de EntityRenderer encontrado para {}!", type);
+        } catch (Exception e) {
+            TheSummonerMod.LOGGER.error("Erro ao registrar renderizador da entidade {}", type, e);
         }
-        return null;
     }
 
     private static Screen getCurrentScreen(Minecraft client) {
