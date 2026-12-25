@@ -14,23 +14,23 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.renderer.entity.EntityRenderers;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.core.registries.ClientRegistries;
 
 public class TheSummonerClient implements ClientModInitializer {
 
     public static final KeyMapping OPEN_GRIMOIRE_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.the_summoner.open_grimoire",
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_F,
+                    InputConstants.Type.KEY_SYM,
+                    InputConstants.KEY_F,
                     KeyMapping.Category.MISC
             )
     );
 
     @Override
     public void onInitializeClient() {
-        EntityRenderers.register(ModEntities.SALAMANDER, SalamanderRenderer::new);
-        EntityRenderers.register(ModEntities.IMP_DEMON, SalamanderRenderer::new);
+        EntityRenderers.register(ClientRegistries.ENTITY_RENDERER_PROVIDERS, ModEntities.SALAMANDER, SalamanderRenderer::new);
+        EntityRenderers.register(ClientRegistries.ENTITY_RENDERER_PROVIDERS, ModEntities.IMP_DEMON, SalamanderRenderer::new);
 
         ClientPlayNetworking.registerGlobalReceiver(SyncSummonerProfilePayload.TYPE, (payload, context) -> {
             context.client().execute(() -> ClientSummonerCache.update(payload));
@@ -41,11 +41,11 @@ public class TheSummonerClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN_GRIMOIRE_KEY.consumeClick()) {
                 if (client.player != null) {
-                    if (client.screen instanceof SummonerGrimoireScreen) {
-                        client.setScreen(null);
-                    } else if (client.screen == null) {
+                    if (client.getScreen() instanceof SummonerGrimoireScreen) {
+                        client.openScreen(null);
+                    } else if (client.getScreen() == null) {
                         ClientPlayNetworking.send(new RequestSyncProfilePayload());
-                        client.setScreen(new SummonerGrimoireScreen());
+                        client.openScreen(new SummonerGrimoireScreen());
                     }
                 }
             }
