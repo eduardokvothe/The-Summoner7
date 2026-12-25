@@ -4,17 +4,13 @@ import com.thesummoner.client.ClientSummonerCache;
 import com.thesummoner.data.DemonSpeciesRegistry;
 import com.thesummoner.data.DemonSpeciesRegistry.DemonAttack;
 import com.thesummoner.data.DemonSpeciesRegistry.DemonEntry;
-import com.thesummoner.entity.SalamanderEntity;
-import com.thesummoner.registry.ModEntities;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -26,9 +22,6 @@ public class SummonerGrimoireScreen extends Screen {
     private int activeTab = 0;
     private int selectedDexIndex = 1;
 
-    @Nullable
-    private SalamanderEntity previewSalamander;
-
     public SummonerGrimoireScreen() {
         super(Component.literal("Grimório do Invocador"));
     }
@@ -36,16 +29,16 @@ public class SummonerGrimoireScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        rebuildWidgets();
+        buildCustomWidgets();
     }
 
     private void switchTab(int tab) {
         this.activeTab = tab;
         this.clearWidgets();
-        this.rebuildWidgets();
+        this.buildCustomWidgets();
     }
 
-    private void rebuildWidgets() {
+    private void buildCustomWidgets() {
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
 
@@ -106,12 +99,9 @@ public class SummonerGrimoireScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        guiGraphics.fill(0, 0, this.width, this.height, 0x9908060C);
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
 
@@ -124,22 +114,22 @@ public class SummonerGrimoireScreen extends Screen {
         guiGraphics.text(this.font, "§6✦ GRIMÓRIO DO INVOCADOR", left + 10, top + 8, 0xFFFBBF24, true);
         guiGraphics.text(this.font, "§7[Tecla F]", left + PANEL_WIDTH - 76, top + 9, 0xFF9CA3AF, false);
 
-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(guiGraphics);
 
         int contentTop = top + 46;
         guiGraphics.fill(left + 8, contentTop, left + PANEL_WIDTH - 8, top + PANEL_HEIGHT - 8, 0xCC0E0B14);
         drawBoxBorder(guiGraphics, left + 8, contentTop, PANEL_WIDTH - 16, PANEL_HEIGHT - 54, 0x667C3AED);
 
         if (activeTab == 0) {
-            renderCharacterTab(guiGraphics, left, contentTop, mouseX, mouseY);
+            renderCharacterTab(guiGraphics, left, contentTop);
         } else if (activeTab == 1) {
-            renderSummonsTab(guiGraphics, left, contentTop, mouseX, mouseY);
+            renderSummonsTab(guiGraphics, left, contentTop);
         } else {
             renderDemonologistTab(guiGraphics, left, contentTop, mouseX, mouseY);
         }
     }
 
-    private void renderCharacterTab(GuiGraphicsExtractor guiGraphics, int left, int contentTop, int mouseX, int mouseY) {
+    private void renderCharacterTab(GuiGraphicsExtractor guiGraphics, int left, int contentTop) {
         int boxX1 = left + 14;
         int boxY1 = contentTop + 8;
         int boxX2 = left + 106;
@@ -148,21 +138,24 @@ public class SummonerGrimoireScreen extends Screen {
         guiGraphics.fill(boxX1, boxY1, boxX2, boxY2, 0xFF1A1426);
         drawBoxBorder(guiGraphics, boxX1, boxY1, boxX2 - boxX1, boxY2 - boxY1, 0xAA9333EA);
 
+        drawSummonerEmblem(guiGraphics, boxX1 + 22, boxY1 + 18, 3);
+        guiGraphics.centeredText(
+                this.font,
+                Component.literal("§dPENTÁCULO"),
+                (boxX1 + boxX2) / 2,
+                boxY2 - 30,
+                0xFFE9D5FF
+        );
+        guiGraphics.centeredText(
+                this.font,
+                Component.literal("§6ATIVO"),
+                (boxX1 + boxX2) / 2,
+                boxY2 - 19,
+                0xFFFBBF24
+        );
+
         Player player = this.minecraft != null ? this.minecraft.player : null;
         if (player != null) {
-            InventoryScreen.extractEntityInInventoryFollowsMouse(
-                    guiGraphics,
-                    boxX1 + 4,
-                    boxY1 + 4,
-                    boxX2 - 4,
-                    boxY2 - 4,
-                    34,
-                    0.0625F,
-                    (float) mouseX,
-                    (float) mouseY,
-                    player
-            );
-
             int armorValue = player.getArmorValue();
             int hp = (int) Math.ceil(player.getHealth());
             int maxHp = (int) Math.ceil(player.getMaxHealth());
@@ -250,7 +243,7 @@ public class SummonerGrimoireScreen extends Screen {
         guiGraphics.text(this.font, "§7• §bWyrdlight §8(5 Mana)   §7• §3Escudo de Mana §8(15 Mana)", infoX, y, 0xFFE5E7EB, false);
     }
 
-    private void renderSummonsTab(GuiGraphicsExtractor guiGraphics, int left, int contentTop, int mouseX, int mouseY) {
+    private void renderSummonsTab(GuiGraphicsExtractor guiGraphics, int left, int contentTop) {
         if (!ClientSummonerCache.hasDemon()) {
             guiGraphics.centeredText(
                     this.font,
@@ -277,20 +270,9 @@ public class SummonerGrimoireScreen extends Screen {
         guiGraphics.fill(boxX1, boxY1, boxX2, boxY2, 0xFF1F131B);
         drawBoxBorder(guiGraphics, boxX1, boxY1, boxX2 - boxX1, boxY2 - boxY1, 0xAAF97316);
 
-        SalamanderEntity preview = getPreviewSalamander();
-        if (preview != null) {
-            InventoryScreen.extractEntityInInventoryFollowsMouse(
-                    guiGraphics,
-                    boxX1 + 4,
-                    boxY1 + 4,
-                    boxX2 - 4,
-                    boxY2 - 4,
-                    44,
-                    0.0625F,
-                    (float) mouseX,
-                    (float) mouseY,
-                    preview
-            );
+        DemonEntry entry = DemonSpeciesRegistry.getById(ClientSummonerCache.getDemonSpecies());
+        if (entry != null) {
+            renderPixelSprite(guiGraphics, entry, boxX1 + 14, boxY1 + 22, 4, false);
         }
 
         int dLevel = ClientSummonerCache.getDemonLevel();
@@ -301,7 +283,6 @@ public class SummonerGrimoireScreen extends Screen {
         int infoX = left + 116;
         int y = contentTop + 10;
 
-        DemonEntry entry = DemonSpeciesRegistry.getById(ClientSummonerCache.getDemonSpecies());
         String speciesTitle = entry != null ? entry.name() : "Salamandra";
         guiGraphics.text(this.font, "§fEspécie: §6" + speciesTitle + " §7(" + (entry != null ? entry.element() : "Fogo") + ")", infoX, y, 0xFFFFFFFF, false);
         y += 13;
@@ -408,22 +389,7 @@ public class SummonerGrimoireScreen extends Screen {
         guiGraphics.fill(portraitX, portraitY, portraitX + 44, portraitY + 44, 0xFF0C0912);
         drawBoxBorder(guiGraphics, portraitX, portraitY, 44, 44, isUnlocked ? 0xFFF59E0B : 0xFF1F2937);
 
-        if (isUnlocked && selected.id().equals("the_summoner:salamander") && getPreviewSalamander() != null) {
-            InventoryScreen.extractEntityInInventoryFollowsMouse(
-                    guiGraphics,
-                    portraitX + 2,
-                    portraitY + 2,
-                    portraitX + 42,
-                    portraitY + 42,
-                    22,
-                    0.0625F,
-                    (float) mouseX,
-                    (float) mouseY,
-                    getPreviewSalamander()
-            );
-        } else {
-            renderPixelSprite(guiGraphics, selected, portraitX + 6, portraitY + 6, 2, !isUnlocked);
-        }
+        renderPixelSprite(guiGraphics, selected, portraitX + 6, portraitY + 6, 2, !isUnlocked);
 
         if (isUnlocked) {
             guiGraphics.text(this.font, "§6#" + String.format("%02d", selected.number()), portraitX + 48, portraitY + 4, 0xFFFBBF24, false);
@@ -464,6 +430,38 @@ public class SummonerGrimoireScreen extends Screen {
         }
     }
 
+    private void drawSummonerEmblem(GuiGraphicsExtractor g, int startX, int startY, int scale) {
+        String[] rows = {
+                ".......YY.......",
+                "......YPPY......",
+                ".....YP..PY.....",
+                "....YP.YY.PY....",
+                "...YP.Y..Y.PY...",
+                "..YP..Y..Y..PY..",
+                ".YYYYYYYYYYYYYY.",
+                "YP...Y....Y...PY",
+                ".YP..Y....Y..PY.",
+                "..YP.YYYYYY.PY..",
+                "...YP.Y..Y.PY...",
+                "....YP....PY....",
+                "...YP.Y..Y.PY...",
+                "..YP..Y..Y..PY..",
+                ".YYYYY....YYYYY.",
+                "................"
+        };
+        for (int r = 0; r < rows.length; r++) {
+            String row = rows[r];
+            for (int c = 0; c < row.length(); c++) {
+                char ch = row.charAt(c);
+                if (ch == '.') continue;
+                int color = (ch == 'Y') ? 0xFFFBBF24 : 0xFFA855F7;
+                int px = startX + c * scale;
+                int py = startY + r * scale;
+                g.fill(px, py, px + scale, py + scale, color);
+            }
+        }
+    }
+
     private void renderPixelSprite(GuiGraphicsExtractor guiGraphics, DemonEntry entry, int startX, int startY, int scale, boolean silhouetteBlack) {
         String[] rows = entry.spriteRows();
         for (int r = 0; r < rows.length; r++) {
@@ -497,14 +495,6 @@ public class SummonerGrimoireScreen extends Screen {
         g.fill(x, y + h - 1, x + w, y + h, color);
         g.fill(x, y, x + 1, y + h, color);
         g.fill(x + w - 1, y, x + w, y + h, color);
-    }
-
-    @Nullable
-    private SalamanderEntity getPreviewSalamander() {
-        if (this.previewSalamander == null && this.minecraft != null && this.minecraft.level != null) {
-            this.previewSalamander = new SalamanderEntity(ModEntities.SALAMANDER, this.minecraft.level);
-        }
-        return this.previewSalamander;
     }
 
     private static String getSummonerRank(int fulfilment) {
