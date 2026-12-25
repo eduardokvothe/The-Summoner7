@@ -12,9 +12,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.entity.EntityRenderers;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 
 public class TheSummonerClient implements ClientModInitializer {
 
@@ -28,8 +32,8 @@ public class TheSummonerClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        EntityRendererRegistry.register(ModEntities.SALAMANDER, SalamanderRenderer::new);
-        EntityRendererRegistry.register(ModEntities.IMP_DEMON, SalamanderRenderer::new);
+        EntityRenderers.register(ModEntities.SALAMANDER, SalamanderRenderer::new);
+        EntityRenderers.register(ModEntities.IMP_DEMON, SalamanderRenderer::new);
 
         ClientPlayNetworking.registerGlobalReceiver(SyncSummonerProfilePayload.TYPE, (payload, context) -> {
             context.client().execute(() -> ClientSummonerCache.update(payload));
@@ -40,15 +44,42 @@ public class TheSummonerClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN_GRIMOIRE_KEY.consumeClick()) {
                 if (client.player != null) {
-                    Screen current = client.screen;
+                    Screen current = getCurrentScreen(client);
                     if (current instanceof SummonerGrimoireScreen) {
-                        client.setScreen(null);
+                        setCurrentScreen(client, null);
                     } else if (current == null) {
                         ClientPlayNetworking.send(new RequestSyncProfilePayload());
-                        client.setScreen(new SummonerGrimoireScreen());
+                        setCurrentScreen(client, new SummonerGrimoireScreen());
                     }
                 }
             }
         });
+    }
+
+    private static Screen getCurrentScreen(Minecraft client) {
+        try {
+            for (Field f : Minecraft.class.getDeclaredFields()) {
+                if (f.getType() == Screen.class) {
+                    f.setAccessible(true);
+                    return (Screen) f.get(client);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static void setCurrentScreen(Minecraft client, Screen screen) {
+        try {
+            for (Method m : Minecraft.class.getDeclaredMethods()) {
+                if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == Screen.class && m.getReturnType() == void.class) {
+                    m.setAccessible(true);
+                    m.invoke(client, screen);
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            TheSummonerMod.LOGGER.error("Erro ao abrir tela do Grimório", e);
+        }
     }
 }
