@@ -15,27 +15,34 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderers;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 public class TheSummonerClient implements ClientModInitializer {
 
     public static final KeyMapping OPEN_GRIMOIRE_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.the_summoner.open_grimoire",
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_F,
+                    InputConstants.KEY_F,
                     KeyMapping.Category.MISC
             )
     );
 
     @Override
     public void onInitializeClient() {
-        EntityRenderers.register(ModEntities.SALAMANDER, SalamanderRenderer::new);
-        EntityRenderers.register(ModEntities.IMP_DEMON, SalamanderRenderer::new);
+        Registry<EntityRendererProvider<?>> rendererRegistry = findEntityRendererRegistry();
+        if (rendererRegistry != null) {
+            EntityRenderers.register(rendererRegistry, ModEntities.SALAMANDER, SalamanderRenderer::new);
+            EntityRenderers.register(rendererRegistry, ModEntities.IMP_DEMON, SalamanderRenderer::new);
+        } else {
+            TheSummonerMod.LOGGER.error("Não foi possível localizar o Registry<EntityRendererProvider<?>> no Minecraft 26.4.");
+        }
 
         ClientPlayNetworking.registerGlobalReceiver(SyncSummonerProfilePayload.TYPE, (payload, context) -> {
             context.client().execute(() -> ClientSummonerCache.update(payload));
@@ -56,6 +63,43 @@ public class TheSummonerClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Registry<EntityRendererProvider<?>> findEntityRendererRegistry() {
+        String[] candidateClasses = {
+                "net.minecraft.client.registries.ClientBuiltInRegistries",
+                "net.minecraft.client.core.registries.ClientBuiltInRegistries",
+                "net.minecraft.core.registries.BuiltInRegistries",
+                "net.minecraft.client.renderer.entity.EntityRenderers"
+        };
+
+        for (String className : candidateClasses) {
+            try {
+                Class<?> clazz = Class.forName(className);
+                for (Field f : clazz.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers())
+                            && Registry.class.isAssignableFrom(f.getType())
+                            && f.getGenericType().getTypeName().contains("EntityRendererProvider")) {
+                        f.setAccessible(true);
+                        Object value = f.get(null);
+                        if (value instanceof Registry<?> reg) {
+                            TheSummonerMod.LOGGER.info("Registry de renderizadores encontrado em {}.{}", className, f.getName());
+                            return (Registry<EntityRendererProvider<?>>) reg;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        for (Registry<?> reg : BuiltInRegistries.REGISTRY) {
+            if (reg.key().identifier().getPath().contains("entity_renderer")) {
+                return (Registry<EntityRendererProvider<?>>) reg;
+            }
+        }
+
+        return null;
     }
 
     private static Screen getCurrentScreen(Minecraft client) {
