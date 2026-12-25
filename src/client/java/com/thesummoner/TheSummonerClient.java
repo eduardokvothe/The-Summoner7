@@ -13,15 +13,23 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderers;
-import net.minecraft.core.registries.ClientRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 public class TheSummonerClient implements ClientModInitializer {
 
     public static final KeyMapping OPEN_GRIMOIRE_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.the_summoner.open_grimoire",
-                    InputConstants.Type.KEY_SYM,
                     InputConstants.KEY_F,
                     KeyMapping.Category.MISC
             )
@@ -29,8 +37,8 @@ public class TheSummonerClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        EntityRenderers.register(ClientRegistries.ENTITY_RENDERER_PROVIDERS, ModEntities.SALAMANDER, SalamanderRenderer::new);
-        EntityRenderers.register(ClientRegistries.ENTITY_RENDERER_PROVIDERS, ModEntities.IMP_DEMON, SalamanderRenderer::new);
+        registerEntityRendererSafe(ModEntities.SALAMANDER, SalamanderRenderer::new);
+        registerEntityRendererSafe(ModEntities.IMP_DEMON, SalamanderRenderer::new);
 
         ClientPlayNetworking.registerGlobalReceiver(SyncSummonerProfilePayload.TYPE, (payload, context) -> {
             context.client().execute(() -> ClientSummonerCache.update(payload));
@@ -41,14 +49,92 @@ public class TheSummonerClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN_GRIMOIRE_KEY.consumeClick()) {
                 if (client.player != null) {
-                    if (client.getScreen() instanceof SummonerGrimoireScreen) {
-                        client.openScreen(null);
-                    } else if (client.getScreen() == null) {
+                    Screen current = getCurrentScreen(client);
+                    if (current instanceof SummonerGrimoireScreen) {
+                        setCurrentScreen(client, null);
+                    } else if (current == null) {
                         ClientPlayNetworking.send(new RequestSyncProfilePayload());
-                        client.openScreen(new SummonerGrimoireScreen());
+                        setCurrentScreen(client, new SummonerGrimoireScreen());
                     }
                 }
             }
         });
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T extends Entity> void registerEntityRendererSafe(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
+        try {
+            for (Method m : EntityRenderers.class.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 3
+                        && Registry.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                    m.setAccessible(true);
+                    Object registry = findRendererRegistry();
+                    if (registry != null) {
+                        m.invoke(null, registry, type, provider);
+                        return;
+                    }
+                }
+            }
+            for (Method m : EntityRenderers.class.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 2) {
+                    m.setAccessible(true);
+                    m.invoke(null, type, provider);
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            TheSummonerMod.LOGGER.error("Erro ao registrar renderizador da entidade", e);
+        }
+    }
+
+    private static Object findRendererRegistry() {
+        String[] candidateClasses = {
+                "net.minecraft.client.registries.ClientRegistries",
+                "net.minecraft.client.renderer.entity.EntityRenderers",
+                "net.minecraft.core.registries.BuiltInRegistries"
+        };
+        for (String className : candidateClasses) {
+            try {
+                Class<?> cls = Class.forName(className);
+                for (Field f : cls.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) && Registry.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        Object val = f.get(null);
+                        if (val != null && (f.getName().toLowerCase().contains("renderer") || cls.getSimpleName().contains("Client"))) {
+                            return val;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Screen getCurrentScreen(Minecraft client) {
+        try {
+            for (Field f : Minecraft.class.getDeclaredFields()) {
+                if (f.getType() == Screen.class) {
+                    f.setAccessible(true);
+                    return (Screen) f.get(client);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static void setCurrentScreen(Minecraft client, Screen screen) {
+        try {
+            for (Method m : Minecraft.class.getDeclaredMethods()) {
+                if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == Screen.class && m.getReturnType() == void.class) {
+                    m.setAccessible(true);
+                    m.invoke(client, screen);
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            TheSummonerMod.LOGGER.error("Erro ao abrir tela do Grimório", e);
+        }
     }
 }
