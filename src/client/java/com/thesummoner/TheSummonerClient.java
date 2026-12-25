@@ -17,14 +17,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderers;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.Map;
 
 public class TheSummonerClient implements ClientModInitializer {
 
@@ -62,47 +62,61 @@ public class TheSummonerClient implements ClientModInitializer {
         });
     }
 
+    @SuppressWarnings("unchecked")
     private static <T extends Entity> void registerEntityRendererSafe(EntityType<? extends T> type, EntityRendererProvider<T> provider) {
         try {
-            // 1. Tenta o método moderno de 3 parâmetros: EntityRenderers.register(Registry, EntityType, EntityRendererProvider)
-            for (Method m : EntityRenderers.class.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 3
-                        && Registry.class.isAssignableFrom(m.getParameterTypes()[0])
-                        && EntityType.class.isAssignableFrom(m.getParameterTypes()[1])) {
-                    m.setAccessible(true);
-
-                    // Procura o Registry correto dentro de BuiltInRegistries e EntityRenderers
-                    for (Class<?> holder : new Class<?>[]{BuiltInRegistries.class, EntityRenderers.class}) {
-                        for (Field f : holder.getDeclaredFields()) {
-                            if (Modifier.isStatic(f.getModifiers()) && Registry.class.isAssignableFrom(f.getType())) {
-                                f.setAccessible(true);
-                                Registry<?> reg = (Registry<?>) f.get(null);
-                                if (reg != null) {
-                                    String regName = (reg.key().toString() + " " + f.getName()).toLowerCase();
-                                    if (regName.contains("renderer")) {
-                                        m.invoke(null, reg, type, provider);
-                                        TheSummonerMod.LOGGER.info("Renderizador registrado com sucesso para {} usando registry {}", type, reg.key());
-                                        return;
-                                    }
-                                }
-                            }
+            // Tentativa 1: Fabric API EntityRendererRegistry (carregado via reflection para evitar conflito de pacote/versão)
+            String[] fabricClasses = {
+                    "net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry",
+                    "net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry"
+            };
+            for (String className : fabricClasses) {
+                try {
+                    Class<?> clazz = Class.forName(className);
+                    for (Method m : clazz.getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 2
+                                && EntityType.class.isAssignableFrom(m.getParameterTypes()[0])
+                                && m.getParameterTypes()[1].isAssignableFrom(EntityRendererProvider.class)) {
+                            m.setAccessible(true);
+                            m.invoke(null, type, provider);
+                            TheSummonerMod.LOGGER.info("Renderizador registrado via Fabric API ({}) para {}", className, type);
+                            return;
                         }
                     }
+                } catch (ClassNotFoundException ignored) {
                 }
             }
 
-            // 2. Fallback: assinatura legada de 2 parâmetros
+            // Tentativa 2: Qualquer método estático de 2 parâmetros em EntityRenderers (EntityType, EntityRendererProvider)
             for (Method m : EntityRenderers.class.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 2
-                        && EntityType.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                        && EntityType.class.isAssignableFrom(m.getParameterTypes()[0])
+                        && m.getParameterTypes()[1].isAssignableFrom(EntityRendererProvider.class)) {
                     m.setAccessible(true);
                     m.invoke(null, type, provider);
-                    TheSummonerMod.LOGGER.info("Renderizador registrado (2 args) para {}", type);
+                    TheSummonerMod.LOGGER.info("Renderizador registrado via EntityRenderers.{} para {}", m.getName(), type);
                     return;
                 }
             }
 
-            TheSummonerMod.LOGGER.error("FALHA CRÍTICA: Nenhum registro de EntityRenderer encontrado para {}!", type);
+            // Tentativa 3: Inserir diretamente no Map<EntityType<?>, EntityRendererProvider<?>> interno de EntityRenderers
+            for (Field f : EntityRenderers.class.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Map<Object, Object> map = (Map<Object, Object>) f.get(null);
+                    if (map != null) {
+                        map.put(type, provider);
+                        TheSummonerMod.LOGGER.info("Renderizador injetado diretamente no mapa EntityRenderers.{} para {}", f.getName(), type);
+                        return;
+                    }
+                }
+            }
+
+            // Log de diagnóstico caso tudo acima falhe
+            TheSummonerMod.LOGGER.error("FALHA CRÍTICA: Nenhum registro encontrado. Métodos de EntityRenderers: {}",
+                    Arrays.toString(EntityRenderers.class.getDeclaredMethods()));
+            TheSummonerMod.LOGGER.error("Campos de EntityRenderers: {}",
+                    Arrays.toString(EntityRenderers.class.getDeclaredFields()));
         } catch (Exception e) {
             TheSummonerMod.LOGGER.error("Erro ao registrar renderizador da entidade {}", type, e);
         }
