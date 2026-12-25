@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "ALA",
+    " A "
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "L": "minecraft:leather"
+  },
+  "result": {
+    "id": "the_summoner:summoning_leather",
+    "count": 1
+  }
+}

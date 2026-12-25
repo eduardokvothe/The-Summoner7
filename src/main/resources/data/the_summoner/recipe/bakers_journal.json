@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "LBL",
+    " A "
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "L": "minecraft:leather",
+    "B": "minecraft:book",
+    "A": "minecraft:amethyst_shard"
+  },
+  "result": {
+    "id": "the_summoner:bakers_journal",
+    "count": 1
+  }
+}

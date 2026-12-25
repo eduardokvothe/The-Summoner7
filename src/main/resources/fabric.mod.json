@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "the_summoner",
+  "version": "${version}",
+  "name": "The Summoner",
+  "description": "Adaptação fiel da saga The Summoner (Taran Matharu) para Minecraft 26.4.",
+  "authors": [
+    "Carlos Eduardo Teixeira"
+  ],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/the_summoner/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.thesummoner.TheSummonerMod"
+    ],
+    "client": [
+      "com.thesummoner.TheSummonerClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
