@@ -78,10 +78,10 @@ public class TheSummonerClient implements ClientModInitializer {
                                 f.setAccessible(true);
                                 Registry<?> reg = (Registry<?>) f.get(null);
                                 if (reg != null) {
-                                    String regName = reg.key().location().getPath().toLowerCase();
+                                    String regName = (reg.key().toString() + " " + f.getName()).toLowerCase();
                                     if (regName.contains("renderer")) {
                                         m.invoke(null, reg, type, provider);
-                                        TheSummonerMod.LOGGER.info("Renderizador registrado com sucesso para {} usando registry {}", type, regName);
+                                        TheSummonerMod.LOGGER.info("Renderizador registrado com sucesso para {} usando registry {}", type, reg.key());
                                         return;
                                     }
                                 }
