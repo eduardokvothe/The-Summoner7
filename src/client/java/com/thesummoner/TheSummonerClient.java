@@ -16,6 +16,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.entity.EntityRenderers;
+import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -25,7 +26,8 @@ public class TheSummonerClient implements ClientModInitializer {
     public static final KeyMapping OPEN_GRIMOIRE_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.the_summoner.open_grimoire",
-                    InputConstants.KEY_F,
+                    InputConstants.Type.KEYSYM,
+                    GLFW.GLFW_KEY_F,
                     KeyMapping.Category.MISC
             )
     );
